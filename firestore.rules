@@ -1,71 +1,125 @@
 rules_version = '2';
 service cloud.firestore {
   match /databases/{database}/documents {
-    function isOwner() { return request.auth != null && request.auth.uid == "cwJAVeREAtYkl6nOt99GVN9EegX2"; }
-    function isPhoneLogin(phone) {
-      return request.auth != null
-        && request.auth.token.email == phone + "@customer.itifastfoodbala.in";
+    function signedIn() {
+      return request.auth != null;
     }
-    match /shop/settings { allow read: if true; allow write: if isOwner(); }
+
+    // Owner account confirmed by the user in Firebase Authentication.
+    function isOwner() {
+      return signedIn()
+        && request.auth.uid == 'cwJAVeREAtYkl6nOt99GVN9EegX2';
+    }
+
+    // Customer accounts sign in with their 10-digit mobile number as a
+    // synthetic email address: <mobile>@customer.itifastfoodbala.in
+    function isPhoneLogin(phone) {
+      return signedIn()
+        && phone is string
+        && phone.matches('^[0-9]{10}$')
+        && request.auth.token.email == phone + '@customer.itifastfoodbala.in';
+    }
+
+    function isSelf(customerUid) {
+      return signedIn() && request.auth.uid == customerUid;
+    }
+
+    // Public shop configuration is needed by the customer website.
+    match /shop/settings {
+      allow read: if true;
+      allow create, update, delete: if isOwner();
+    }
+
+    // Customer profile: customer can create/read/update only their own profile.
     match /customers/{customerUid} {
-      allow create: if isOwner() || (request.auth != null
-        && request.auth.uid == customerUid
+      allow create: if isOwner() || (
+        isSelf(customerUid)
+        && request.resource.data.uid == customerUid
         && isPhoneLogin(request.resource.data.phone)
-        && request.resource.data.uid == customerUid);
-      allow read: if isOwner() || (request.auth != null && request.auth.uid == customerUid);
-      allow update: if isOwner() || (request.auth != null
-        && request.auth.uid == customerUid
+      );
+      allow read: if isOwner() || isSelf(customerUid);
+      allow update: if isOwner() || (
+        isSelf(customerUid)
+        && resource.data.uid == customerUid
+        && request.resource.data.uid == customerUid
         && isPhoneLogin(resource.data.phone)
         && request.resource.data.phone == resource.data.phone
-        && request.resource.data.uid == customerUid);
+      );
       allow delete: if isOwner();
     }
+
+    // Orders: customer may submit a new pending order and read only their own.
+    // Only the verified owner can change status, payment, totals, or delete.
     match /orders/{orderId} {
-      allow create: if request.auth != null
+      allow create: if signedIn()
         && request.resource.data.customerUid == request.auth.uid
-        && request.resource.data.status == "pending"
+        && request.resource.data.status == 'pending'
         && request.resource.data.customerName is string
+        && request.resource.data.customerName.size() > 0
         && request.resource.data.customerNumber is string
         && isPhoneLogin(request.resource.data.customerNumber)
+        && request.resource.data.phone == request.resource.data.customerNumber
         && request.resource.data.customerAddress is string
+        && request.resource.data.orderType in ['pickup', 'delivery']
+        && request.resource.data.items is list
+        && request.resource.data.items.size() > 0
         && request.resource.data.total is number
-        && request.resource.data.items is list;
-      allow read: if isOwner() || (request.auth != null && resource.data.customerUid == request.auth.uid);
+        && request.resource.data.total > 0
+        && request.resource.data.total <= 100000
+        && request.resource.data.itemCount is number;
+      allow read: if isOwner() || (
+        signedIn() && resource.data.customerUid == request.auth.uid
+      );
       allow update, delete: if isOwner();
     }
-    match /customer_credit_accounts/{accountId} { allow read, write: if isOwner(); }
-    match /ledger/{id} { allow read, write: if isOwner(); match /payments/{paymentId} { allow read, write: if isOwner(); } }
-    match /sales/{id} { allow read, write: if isOwner(); }
-    match /expenses/{id} { allow read, write: if isOwner(); }
-    match /daily_accounts/{dateId} { allow read, write: if isOwner(); }
-    match /shop_openings/{id} { allow read, write: if isOwner(); }
-    match /online_ledger/{id} { allow read, write: if isOwner(); }
-    match /offline_ledger/{id} { allow read, write: if isOwner(); }
-    match /stock/{id} { allow read, write: if isOwner(); }
-    match /loyalty/{customerPhone} { allow read, write: if isOwner(); }
 
-    // Customer can submit/read only their own membership request. Only Owner can activate.
+    // Membership requests: customer submits their own request; owner verifies
+    // payment and alone activates/rejects it.
     match /membership_requests/{customerUid} {
-      allow create: if request.auth != null && request.auth.uid == customerUid
+      allow create: if isSelf(customerUid)
         && request.resource.data.customerUid == customerUid
-        && request.resource.data.status == "pending"
-        && request.resource.data.plan in ["Prime", "Prime Plus"]
-        && request.resource.data.fee in [149, 199];
-      allow read: if isOwner() || (request.auth != null && request.auth.uid == customerUid);
-      allow update: if isOwner() || (request.auth != null && request.auth.uid == customerUid
-        && resource.data.status in ["activated", "rejected"]
-        && request.resource.data.customerUid == customerUid
-        && request.resource.data.status == "pending"
-        && request.resource.data.plan in ["Prime", "Prime Plus"]
-        && request.resource.data.fee in [149, 199]);
-      allow delete: if isOwner();
+        && request.resource.data.status == 'pending'
+        && request.resource.data.plan in ['Prime', 'Prime Plus']
+        && request.resource.data.fee == (request.resource.data.plan == 'Prime Plus' ? 199 : 149)
+        && isPhoneLogin(request.resource.data.phone);
+      allow read: if isOwner() || isSelf(customerUid);
+      allow update, delete: if isOwner();
     }
+
     match /memberships/{customerUid} {
-      allow read: if isOwner() || (request.auth != null && request.auth.uid == customerUid);
-      allow write: if isOwner();
+      allow read: if isOwner() || isSelf(customerUid);
+      allow create, update, delete: if isOwner();
     }
-    match /monthly_rankings/{monthId} { allow read: if true; allow write: if isOwner(); }
+
+    match /monthly_rankings/{monthId} {
+      allow read: if true;
+      allow create, update, delete: if isOwner();
+    }
+
+    // Owner-only business records and management collections.
+    match /customer_credit_accounts/{accountId} {
+      allow read, write: if isOwner();
+    }
+    match /ledger/{ledgerId} {
+      allow read, write: if isOwner();
+      match /payments/{paymentId} {
+        allow read, write: if isOwner();
+      }
+    }
+    match /sales/{saleId} { allow read, write: if isOwner(); }
+    match /expenses/{expenseId} { allow read, write: if isOwner(); }
+    match /daily_accounts/{dateId} { allow read, write: if isOwner(); }
+    match /shop_openings/{openingId} { allow read, write: if isOwner(); }
+    match /online_ledger/{entryId} { allow read, write: if isOwner(); }
+    match /offline_ledger/{entryId} { allow read, write: if isOwner(); }
+    match /stock/{stockId} { allow read, write: if isOwner(); }
+    match /loyalty/{customerPhone} { allow read, write: if isOwner(); }
     match /pickup_penalties/{penaltyId} { allow read, write: if isOwner(); }
-    match /recipes/{recipeId} { allow read: if isOwner(); allow write: if isOwner(); }
+    match /recipes/{recipeId} { allow read, write: if isOwner(); }
+
+    // Default deny: every collection not explicitly listed above is closed.
+    match /{document=**} {
+      allow read, write: if false;
+    }
   }
 }

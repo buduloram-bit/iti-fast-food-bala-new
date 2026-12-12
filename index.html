@@ -195,4 +195,74 @@ async function sendOrder(){
 }
 render();
 if("serviceWorker" in navigator && location.protocol.startsWith("http")) navigator.serviceWorker.register("sw.js?v=24").catch(()=>{});
-</script></body></html>
+</script>
+<style>
+/* V28 clean mobile page navigation */
+body{background:#fff!important;color:#171717!important}
+header{background:#fff!important;color:#111!important}
+.iffb-three{position:relative;z-index:1000;margin:8px 4%;display:flex;justify-content:flex-end}
+.iffb-three>button{background:#c90000!important;color:#fff!important;font-size:22px;min-width:48px;min-height:46px}
+.iffb-drawer{display:none;position:fixed;inset:0 0 0 auto;width:min(86vw,340px);height:100dvh;overflow:auto;background:#fff;color:#111;z-index:1001;box-shadow:-8px 0 30px #0003;padding:16px}
+.iffb-drawer.open{display:block}.iffb-drawer button{display:block;width:100%;text-align:left;background:#fff!important;color:#171717!important;border:1px solid #eee;margin:6px 0;padding:13px;border-radius:10px}
+.iffb-drawer button.active{background:#c90000!important;color:#fff!important}
+.iffb-page-hidden{display:none!important}
+.iffb-home-shortcuts{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;margin:12px 0}
+.iffb-home-shortcuts button{min-height:58px;background:#c90000!important;color:white!important}
+</style>
+<div class="iffb-three" id="customerThree"><button type="button" aria-label="Open menu" id="customerMenuBtn">⋮</button></div>
+<aside class="iffb-drawer" id="customerDrawer"><h2>ITI FAST FOOD BALA</h2><button data-cpage="home">🏠 Home</button><button data-cpage="menu">🍜 Menu</button><button data-cpage="cart">🛒 Cart</button><button data-cpage="checkout">🛍️ Checkout</button><button data-cpage="orders">📦 My Orders</button><button data-cpage="profile">👤 My Profile</button><button data-cpage="prime">👑 Prime Membership</button><button data-cpage="ranking">🏆 Monthly Ranking</button><button data-cpage="help">☎️ Help & Support</button><button id="customerDrawerClose">✕ Close</button></aside>
+<script>
+(function(){
+ const main=document.querySelector('main');if(!main)return;
+ const drawer=document.getElementById('customerDrawer'),menuBtn=document.getElementById('customerMenuBtn');
+ const ids=['products','cart','customerAccount','membershipBox','rankingBox','tracking'];
+ const nodes={};ids.forEach(id=>{const el=document.getElementById(id);if(el)nodes[id]=el.closest('section')||el;});
+ const checkout=main.querySelector('.checkout');
+ const sections={home:[],menu:[],cart:[],checkout:[],orders:[],profile:[],prime:[],ranking:[],help:[]};
+ // Main welcome/hero stays on Home after login; feature blocks remain their original DOM nodes.
+ const hero=document.querySelector('.hero'), welcome=document.querySelector('.welcome');
+ if(hero)sections.home.push(hero);if(welcome)sections.home.push(welcome);
+ if(nodes.products)sections.menu.push(nodes.products);
+ if(nodes.cart)sections.cart.push(nodes.cart);
+ if(checkout)sections.checkout.push(checkout);
+ if(nodes.tracking)sections.orders.push(nodes.tracking);
+ if(nodes.customerAccount)sections.profile.push(nodes.customerAccount);
+ if(nodes.membershipBox)sections.prime.push(nodes.membershipBox);
+ if(nodes.rankingBox)sections.ranking.push(nodes.rankingBox);
+ const nav=document.querySelector('.iffb-three');
+ if(nav&&nav.parentNode!==main) main.insertBefore(nav,main.firstChild);
+ const home=document.createElement('section');home.id='iffbCustomerHome';home.className='iffb-home-shortcuts';
+ home.innerHTML='<button data-go="menu">🍜 Order Food</button><button data-go="orders">📦 My Orders</button><button data-go="profile">👤 My Profile</button><button data-go="checkout">🛍️ Checkout</button>';
+ main.insertBefore(home,main.firstChild);
+ function show(page){
+  Object.keys(sections).forEach(k=>sections[k].forEach(el=>el.classList.toggle('iffb-page-hidden',k!==page)));
+  home.classList.toggle('iffb-page-hidden',page!=='home');
+  if(nav)nav.classList.toggle('iffb-page-hidden',document.body.classList.contains('profile-gate'));
+  drawer.classList.remove('open');
+  drawer.querySelectorAll('[data-cpage]').forEach(b=>b.classList.toggle('active',b.dataset.cpage===page));
+  window.scrollTo({top:0,behavior:'smooth'});
+  if(page==='home')home.classList.remove('iffb-page-hidden');
+ }
+ menuBtn.onclick=()=>drawer.classList.add('open');
+ document.getElementById('customerDrawerClose').onclick=()=>drawer.classList.remove('open');
+ drawer.addEventListener('click',e=>{const b=e.target.closest('[data-cpage]');if(b)show(b.dataset.cpage);});
+ home.addEventListener('click',e=>{const b=e.target.closest('[data-go]');if(b)show(b.dataset.go);});
+ // Keep login/profile gate intact; once the existing app removes the gate, show Home.
+ const ob=new MutationObserver(()=>{if(!document.body.classList.contains('profile-gate'))show('home');});
+ ob.observe(document.body,{attributes:true,attributeFilter:['class']});
+ if(!document.body.classList.contains('profile-gate'))show('home');
+ // Hide the registration/login panel only after Firebase confirms a signed-in customer.
+ if(typeof auth!=='undefined'&&auth&&typeof auth.onAuthStateChanged==='function'){
+  auth.onAuthStateChanged(user=>{
+   const login=document.getElementById('customerLogin');
+   if(login)login.classList.toggle('iffb-page-hidden',!!user);
+   if(user&&!document.body.classList.contains('profile-gate'))show('home');
+  });
+ }
+ // Add a support page without inventing a phone number: use the published WhatsApp contact.
+ const support=document.createElement('section');support.className='cartbox iffbsupport iffb-page-hidden';support.innerHTML='<h2 class="section-title">☎️ Help & Support</h2><p>ITI FAST FOOD BALA सहायता</p><a href="https://wa.me/916372892830" target="_blank" rel="noopener">WhatsApp पर संपर्क करें</a>';
+ main.appendChild(support);sections.help.push(support);
+})();
+</script>
+
+</body></html>
