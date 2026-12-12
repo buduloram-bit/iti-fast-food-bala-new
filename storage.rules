@@ -1,7 +1,7 @@
 rules_version = '2';
 service firebase.storage {
   match /b/{bucket}/o {
-    function isOwner() { return request.auth != null && request.auth.uid == "PASTE_OWNER_AUTH_UID_HERE"; }
+    function isOwner() { return request.auth != null && request.auth.uid == "cwJAVeREAtYkl6nOt99GVN9EegX2"; }
     match /payment-screenshots/{customerUid}/{fileName} {
       allow write: if request.auth != null && request.auth.uid == customerUid
         && request.resource.size < 5 * 1024 * 1024
