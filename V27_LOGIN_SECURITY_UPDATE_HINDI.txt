@@ -1,0 +1,32 @@
+ITI FAST FOOD BALA — V27 LOGIN SECURITY UPDATE
+
+KYA UPDATE HUA
+1. Customer mobile number se stable Login ID banti hai: 10-digit number ko Firebase Email/Password Auth ke andar unique internal username ke roop mein map kiya gaya hai.
+2. Firebase Auth mein ek internal email par ek hi account ho sakta hai; isliye same mobile number se doosri Customer ID create nahi hogi.
+3. Existing Customer same mobile number + same password se kisi bhi phone par login kar sakta hai. Auth persistence LOCAL hai.
+4. Customer profile ka mobile number Login ID se alag save nahi kiya ja sakta. Firestore rules bhi profile/order phone ko account email se match karte hain.
+5. Owner login error messages sudhare gaye hain. Owner same Gmail + password se alag devices par login kar sakta hai; LOCAL persistence rakhi hai.
+6. Existing Firebase config ko jaan-boojhkar nahi badla gaya, taaki bina naye project ki credentials ke purana connection na tootey.
+
+BAHUT ZAROORI FIREBASE SETUP
+A. Firebase Console > Authentication > Sign-in method mein Email/Password ENABLE karein. Phone/SMS OTP ki zaroorat nahi.
+B. Owner Gmail ka account Firebase Authentication > Users mein pehle se bana hona chahiye. Owner page se public owner registration enable nahi ki gayi.
+C. Firebase Console > Authentication > Users mein Owner account kholkar UID copy karein.
+D. firestore.rules mein PASTE_OWNER_AUTH_UID_HERE ko us exact Owner UID se replace karein; phir Firestore Rules Publish karein. Jab tak yeh UID replace nahi hoga, Owner dashboard ke protected database actions permission-denied de sakte hain.
+E. Firebase Authentication aur Firestore ko isi project par configure rakhein. HTML files mein Firebase project abhi wahi purana V27 project hai.
+
+SECURITY LIMITS — PLEASE READ
+- SMS OTP ke bina app yeh verify nahi kar sakta ki mobile number waqai customer ka hai. Koi bhi vyakti kisi doosre ka number type karke pehli ID banane ki koshish kar sakta hai. Pehli ID banate waqt number/name ko Owner se verify karwana zaroori hai.
+- Password bhoolne par synthetic internal email par normal email-reset kaam nahi karega. Owner ko Firebase Console se customer account ka password reset karna hoga / customer ke liye naya password set karna hoga. Kisi ko bhi password share na karein.
+- Ek hi Owner Gmail/password multiple devices par chal sakta hai. Firebase Auth apne aap “maximum exactly 4 devices” ki hard limit enforce nahi karta; uske liye paid backend/Cloud Function ya custom session management chahiye. Is ZIP mein koi paid service add nahi ki gayi.
+- Browser/device se logout karne par us device ka session band hoga. Doosre devices ke sessions ko jaan-boojhkar sign out nahi kiya jata.
+
+DEPLOY
+1. ZIP extract karein.
+2. index.html, owner.html, kitchen.html aur images/assets ko GitHub repository ke root mein upload karein (existing file replace).
+3. firestore.rules ko Firebase Console mein review karke Owner UID replace karne ke baad publish karein.
+4. Firebase Authentication mein Email/Password enabled hona chahiye.
+5. Customer register/login, second-device login, order creation aur Owner dashboard read/write test karein.
+
+NOTE
+Code mein koi naya Firebase API key ya naya project ID invent nahi kiya gaya. Agar aap naya Firebase project use karna chahte hain, us project ka Web App config index.html aur owner.html dono mein update karna hoga.

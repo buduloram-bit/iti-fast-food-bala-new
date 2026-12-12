@@ -1,0 +1,71 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    function isOwner() { return request.auth != null && request.auth.uid == "PASTE_OWNER_AUTH_UID_HERE"; }
+    function isPhoneLogin(phone) {
+      return request.auth != null
+        && request.auth.token.email == phone + "@customer.itifastfoodbala.in";
+    }
+    match /shop/settings { allow read: if true; allow write: if isOwner(); }
+    match /customers/{customerUid} {
+      allow create: if isOwner() || (request.auth != null
+        && request.auth.uid == customerUid
+        && isPhoneLogin(request.resource.data.phone)
+        && request.resource.data.uid == customerUid);
+      allow read: if isOwner() || (request.auth != null && request.auth.uid == customerUid);
+      allow update: if isOwner() || (request.auth != null
+        && request.auth.uid == customerUid
+        && isPhoneLogin(resource.data.phone)
+        && request.resource.data.phone == resource.data.phone
+        && request.resource.data.uid == customerUid);
+      allow delete: if isOwner();
+    }
+    match /orders/{orderId} {
+      allow create: if request.auth != null
+        && request.resource.data.customerUid == request.auth.uid
+        && request.resource.data.status == "pending"
+        && request.resource.data.customerName is string
+        && request.resource.data.customerNumber is string
+        && isPhoneLogin(request.resource.data.customerNumber)
+        && request.resource.data.customerAddress is string
+        && request.resource.data.total is number
+        && request.resource.data.items is list;
+      allow read: if isOwner() || (request.auth != null && resource.data.customerUid == request.auth.uid);
+      allow update, delete: if isOwner();
+    }
+    match /customer_credit_accounts/{accountId} { allow read, write: if isOwner(); }
+    match /ledger/{id} { allow read, write: if isOwner(); match /payments/{paymentId} { allow read, write: if isOwner(); } }
+    match /sales/{id} { allow read, write: if isOwner(); }
+    match /expenses/{id} { allow read, write: if isOwner(); }
+    match /daily_accounts/{dateId} { allow read, write: if isOwner(); }
+    match /shop_openings/{id} { allow read, write: if isOwner(); }
+    match /online_ledger/{id} { allow read, write: if isOwner(); }
+    match /offline_ledger/{id} { allow read, write: if isOwner(); }
+    match /stock/{id} { allow read, write: if isOwner(); }
+    match /loyalty/{customerPhone} { allow read, write: if isOwner(); }
+
+    // Customer can submit/read only their own membership request. Only Owner can activate.
+    match /membership_requests/{customerUid} {
+      allow create: if request.auth != null && request.auth.uid == customerUid
+        && request.resource.data.customerUid == customerUid
+        && request.resource.data.status == "pending"
+        && request.resource.data.plan in ["Prime", "Prime Plus"]
+        && request.resource.data.fee in [149, 199];
+      allow read: if isOwner() || (request.auth != null && request.auth.uid == customerUid);
+      allow update: if isOwner() || (request.auth != null && request.auth.uid == customerUid
+        && resource.data.status in ["activated", "rejected"]
+        && request.resource.data.customerUid == customerUid
+        && request.resource.data.status == "pending"
+        && request.resource.data.plan in ["Prime", "Prime Plus"]
+        && request.resource.data.fee in [149, 199]);
+      allow delete: if isOwner();
+    }
+    match /memberships/{customerUid} {
+      allow read: if isOwner() || (request.auth != null && request.auth.uid == customerUid);
+      allow write: if isOwner();
+    }
+    match /monthly_rankings/{monthId} { allow read: if true; allow write: if isOwner(); }
+    match /pickup_penalties/{penaltyId} { allow read, write: if isOwner(); }
+    match /recipes/{recipeId} { allow read: if isOwner(); allow write: if isOwner(); }
+  }
+}
