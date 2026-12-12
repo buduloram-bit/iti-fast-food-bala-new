@@ -125,7 +125,7 @@ body.profile-gate #customerAccount .section-title {font-size:25px}
 <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-auth-compat.js"></script>
 <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-storage-compat.js"></script>
 <script>
-const firebaseConfig={apiKey:"AIzaSyCeYGJ8I9h-df5AscqjR6FeWz5bZTGLQ0E",authDomain:"iti-fast-food-bala.firebaseapp.com",projectId:"iti-fast-food-bala",storageBucket:"iti-fast-food-bala.firebasestorage.app",messagingSenderId:"267230309616",appId:"1:267230309616:web:ba6a3f743760fc25fae635",measurementId:"G-SDYENC9T1T"};
+const firebaseConfig={apiKey:"AIzaSyAUREn5S14zG5Cdum0i8ETE9AWOWRveNeY",authDomain:"iti-fast-food-bala-new.firebaseapp.com",projectId:"iti-fast-food-bala-new",storageBucket:"iti-fast-food-bala-new.firebasestorage.app",messagingSenderId:"376462439765",appId:"1:376462439765:web:b57eda2acf3b39b34babdc",measurementId:"G-F21LZY6N37"};
 firebase.initializeApp(firebaseConfig);const db=firebase.firestore(),auth=firebase.auth(),storage=firebase.storage(),settingsRef=db.collection('shop').doc('settings'),ordersRef=db.collection('orders');
 auth.setPersistence(firebase.auth.Auth.Persistence.LOCAL).catch(()=>{});let customerUid=null,offMyOrders=null;
 function customerAuthEmail(phone){return phone+'@customer.itifastfoodbala.in';}
@@ -140,7 +140,8 @@ auth.onAuthStateChanged(user=>{if(user){customerUid=user.uid;watchMyOrders();loa
 let customerProfileSaved=false;let customerMembership=null;let deliveredHomeOrders=0;let offMembership=null;const membershipRef=()=>db.collection('memberships').doc(customerUid);
 async function loadCustomerMembership(){if(!customerUid)return;try{if(offMembership)offMembership();offMembership=membershipRef().onSnapshot(snap=>{customerMembership=snap.exists?snap.data():null;const active=customerMembership&&customerMembership.status==='active'&&customerMembership.expiresAt&&customerMembership.expiresAt.toDate&&customerMembership.expiresAt.toDate()>new Date();if(!active)customerMembership=null;document.getElementById('membershipStatus').textContent=customerMembership?`✅ ${customerMembership.plan} Active • ID: ${customerMembership.membershipId} • Expiry: ${customerMembership.expiresAt.toDate().toLocaleDateString('en-IN')} • ${customerMembership.plan==='Prime Plus'?'12% discount + eligible free delivery':'₹10 discount on food total above ₹100'}`:`No active membership. Normal Home Delivery COD unlocks after 5 successful Delivered orders. Your completed deliveries: ${deliveredHomeOrders}/5.`;updateOrderMode();},e=>document.getElementById('membershipStatus').textContent='Membership status could not load: '+e.message);const q=await ordersRef.where('customerUid','==',customerUid).get();deliveredHomeOrders=q.docs.filter(d=>{const x=d.data();return x.orderType==='delivery'&&String(x.status||'').toLowerCase()==='delivered';}).length;updateOrderMode();loadPublishedRanking();}catch(e){document.getElementById('membershipStatus').textContent='Membership status could not load: '+e.message;}}
 async function loadPublishedRanking(){try{const snap=await db.collection('monthly_rankings').orderBy('month','desc').limit(1).get();if(snap.empty){document.getElementById('customerRanking').textContent='Ranking अभी प्रकाशित नहीं हुआ है।';return;}const x=snap.docs[0].data();document.getElementById('customerRanking').innerHTML='<b>Month: '+String(x.month||'')+'</b>'+((x.rows||[]).map(r=>'<p>Rank '+r.rank+': '+String(r.name||'Customer').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]))+' — '+r.count+' delivered orders</p>').join('')||'<p>No delivered orders.</p>')+'<p class="note">Rank 1 reward: 3 free food items + small gift. Owner checks any outstanding udhari before reward handover (1st–5th).</p>';}catch(e){document.getElementById('customerRanking').textContent='Ranking load नहीं हुआ: '+e.message;}}
-async function requestMembership(){if(!customerUid||!customerProfileSaved){alert('पहले Customer Profile Save करें।');return;}const file=document.getElementById('membershipScreenshot').files[0],plan=document.getElementById('membershipPlan').value,fee=plan==='Prime Plus'?199:149;if(!file){alert('Payment screenshot upload karein.');return;}if(file.size>5*1024*1024){alert('Screenshot 5 MB se chhota hona chahiye.');return;}try{document.getElementById('membershipRequestMsg').textContent='Screenshot upload ho raha hai…';const path='membership-payment-screenshots/'+customerUid+'/'+Date.now()+'_'+file.name.replace(/[^a-zA-Z0-9._-]/g,'_');const up=await storage.ref(path).put(file);const url=await up.ref.getDownloadURL();await db.collection('membership_requests').doc(customerUid).set({customerUid,name:document.getElementById('profileName').value.trim(),phone:document.getElementById('profilePhone').value.trim(),plan,fee,status:'pending',screenshotUrl:url,requestedAt:firebase.firestore.FieldValue.serverTimestamp()},{merge:true});document.getElementById('membershipRequestMsg').textContent='Request Owner को भेज दी गई। पैसा PhonePe में जाँचने के बाद ही Membership Active होगी।';}catch(e){document.getElementById('membershipRequestMsg').textContent='Request failed: '+e.message;}}
+async function compressPaymentScreenshot(file){if(!file||!file.type.startsWith('image/'))throw new Error('कृपया फोटो Screenshot चुनें।');const dataUrl=await new Promise((resolve,reject)=>{const r=new FileReader();r.onload=()=>resolve(r.result);r.onerror=()=>reject(new Error('फोटो पढ़ी नहीं जा सकी।'));r.readAsDataURL(file);});const img=await new Promise((resolve,reject)=>{const im=new Image();im.onload=()=>resolve(im);im.onerror=()=>reject(new Error('फोटो खुल नहीं सकी।'));im.src=dataUrl;});const scale=Math.min(1,1400/Math.max(img.width,img.height));const canvas=document.createElement('canvas');canvas.width=Math.max(1,Math.round(img.width*scale));canvas.height=Math.max(1,Math.round(img.height*scale));canvas.getContext('2d').drawImage(img,0,0,canvas.width,canvas.height);let quality=.72,blob=await new Promise(r=>canvas.toBlob(r,'image/jpeg',quality));while(blob&&blob.size>450*1024&&quality>.35){quality-=.08;blob=await new Promise(r=>canvas.toBlob(r,'image/jpeg',quality));}if(!blob||blob.size>450*1024)throw new Error('Screenshot 450 KB से छोटा नहीं हो पाया। कृपया छोटी फोटो चुनें।');return await new Promise((resolve,reject)=>{const r=new FileReader();r.onload=()=>resolve(r.result);r.onerror=()=>reject(new Error('Compressed फोटो पढ़ी नहीं जा सकी।'));r.readAsDataURL(blob);});}
+async function requestMembership(){if(!customerUid||!customerProfileSaved){alert('पहले Customer Profile Save करें।');return;}const file=document.getElementById('membershipScreenshot').files[0],plan=document.getElementById('membershipPlan').value,fee=plan==='Prime Plus'?199:149;if(!file){alert('Payment screenshot चुनें।');return;}try{document.getElementById('membershipRequestMsg').textContent='Screenshot छोटा करके भेज रहे हैं…';const screenshotData=await compressPaymentScreenshot(file);await db.collection('membership_requests').doc(customerUid).set({customerUid,name:document.getElementById('profileName').value.trim(),phone:document.getElementById('profilePhone').value.trim(),plan,fee,status:'pending',screenshotData,screenshotType:'image/jpeg',requestedAt:firebase.firestore.FieldValue.serverTimestamp()},{merge:true});document.getElementById('membershipRequestMsg').textContent='Request Owner को भेज दी गई। Owner ऐप में Screenshot दिखेगा। पैसा जाँचने के बाद ही Membership Active होगी।';}catch(e){document.getElementById('membershipRequestMsg').textContent='Request failed: '+e.message;}}
 async function loadCustomerProfile(){if(!customerUid)return;try{const snap=await db.collection('customers').doc(customerUid).get();if(!snap.exists){customerProfileSaved=false;document.getElementById('profileMessage').textContent='अपना नाम, मोबाइल नंबर और पूरा पता भरकर Save Profile दबाएँ।';return;}const p=snap.data();customerProfileSaved=true;document.body.classList.remove('profile-gate');document.getElementById('profileName').value=p.name||'';document.getElementById('profilePhone').value=p.phone||'';document.getElementById('profilePhone').readOnly=true;document.getElementById('profileAddress').value=p.address||'';document.getElementById('customer').value=p.name||'';document.getElementById('phone').value=p.phone||'';document.getElementById('address').value=p.address||'';['profileName','profilePhone','profileAddress'].forEach(id=>document.getElementById(id).readOnly=true);document.getElementById('saveProfileBtn').style.display='none';document.getElementById('editProfileBtn').style.display='inline-block';document.getElementById('profileMessage').textContent='✅ आपकी प्रोफाइल सेव है। अगली बार अपने-आप लोड होगी।';}catch(e){document.getElementById('profileMessage').textContent='Profile load नहीं हुई: '+e.message;}}
 async function saveCustomerProfile(){const name=document.getElementById('profileName').value.trim(),phone=document.getElementById('profilePhone').value.replace(/\D/g,''),address=document.getElementById('profileAddress').value.trim();if(!name||!/^\d{10}$/.test(phone)||!address){alert('नाम, सही 10 अंकों का मोबाइल नंबर और पूरा पता भरें।');return;}try{const user=await startCustomerSession();const accountPhone=(document.getElementById('accountPhone').value||'').replace(/\D/g,'');if(user.email!==customerAuthEmail(phone)|| (accountPhone && accountPhone!==phone))throw new Error('Profile का मोबाइल नंबर आपकी Login ID से अलग नहीं हो सकता। Logout करके सही Customer ID से Login करें।');customerUid=user.uid;await db.collection('customers').doc(user.uid).set({uid:user.uid,name,phone,address,updatedAt:firebase.firestore.FieldValue.serverTimestamp()},{merge:true});customerProfileSaved=true;document.body.classList.remove('profile-gate');document.getElementById('customer').value=name;document.getElementById('phone').value=phone;document.getElementById('address').value=address;['profileName','profilePhone','profileAddress'].forEach(id=>document.getElementById(id).readOnly=true);document.getElementById('saveProfileBtn').style.display='none';document.getElementById('editProfileBtn').style.display='inline-block';document.getElementById('profileMessage').textContent='✅ Profile सेव हो गई। अब आप ऑर्डर कर सकते हैं। अगली बार इसी डिवाइस पर अपने-आप खुलेगा।';setTimeout(()=>document.querySelector('.checkout')?.scrollIntoView({behavior:'smooth',block:'start'}),350);}catch(e){alert('Profile save नहीं हुई: '+e.message+' — Firestore Rules अपडेट करें।');}}
 function editCustomerProfile(){['profileName','profilePhone','profileAddress'].forEach(id=>document.getElementById(id).readOnly=false);document.getElementById('saveProfileBtn').style.display='inline-block';document.getElementById('editProfileBtn').style.display='none';document.getElementById('profileMessage').textContent='अपनी जानकारी बदलकर Save Profile दबाएँ।';}
@@ -187,7 +188,7 @@ async function sendOrder(){
  if(paymentMode==='upi'&&!paymentFile){alert('UPI payment ka screenshot upload karein.');return;}
  if(paymentFile&&paymentFile.size>5*1024*1024){alert('Screenshot 5 MB se chhota hona chahiye.');return;}
  try{
-   const user=await startCustomerSession();customerUid=user.uid;const finalAddress=orderMode==='delivery'?address:'Shop Pickup';const membershipDiscount=activeMembership?(plusMember?Math.round(total*0.12*100)/100:(total>100?10:0)):0;const deliveryCharge=orderMode==='delivery'?(plusMember&&total>=100?0:20):0;const finalTotal=Math.max(0,total-membershipDiscount+deliveryCharge);let paymentScreenshotUrl='';if(paymentMode==='upi'){const path='payment-screenshots/'+user.uid+'/'+Date.now()+'_'+paymentFile.name.replace(/[^a-zA-Z0-9._-]/g,'_');const snap=await storage.ref(path).put(paymentFile);paymentScreenshotUrl=await snap.ref.getDownloadURL();}const doc=await ordersRef.add({customerUid,customerName:name,customerNumber:phone,phone,customerAddress:finalAddress,address:finalAddress,orderType:orderMode,orderFor,orderTime:firebase.firestore.Timestamp.fromDate(new Date(orderFor)),note,items,foodTotal:total,membershipPlan:activeMembership?customerMembership.plan:'Normal',membershipDiscount,deliveryCharge,total:finalTotal,itemCount,status:"pending",confirmationMode,confirmationCode,paymentMode,paymentScreenshotUrl,paymentStatus:paymentMode==='upi'?'Pending Verification':'Not applicable',source:"customer-website",createdAt:firebase.firestore.FieldValue.serverTimestamp()});
+   const user=await startCustomerSession();customerUid=user.uid;const finalAddress=orderMode==='delivery'?address:'Shop Pickup';const membershipDiscount=activeMembership?(plusMember?Math.round(total*0.12*100)/100:(total>100?10:0)):0;const deliveryCharge=orderMode==='delivery'?(plusMember&&total>=100?0:20):0;const finalTotal=Math.max(0,total-membershipDiscount+deliveryCharge);let paymentScreenshotData='';if(paymentMode==='upi'){paymentScreenshotData=await compressPaymentScreenshot(paymentFile);}const doc=await ordersRef.add({customerUid,customerName:name,customerNumber:phone,phone,customerAddress:finalAddress,address:finalAddress,orderType:orderMode,orderFor,orderTime:firebase.firestore.Timestamp.fromDate(new Date(orderFor)),note,items,foodTotal:total,membershipPlan:activeMembership?customerMembership.plan:'Normal',membershipDiscount,deliveryCharge,total:finalTotal,itemCount,status:"pending",confirmationMode,confirmationCode,paymentMode,paymentScreenshotData,paymentScreenshotType:paymentMode==='upi'?'image/jpeg':'',paymentStatus:paymentMode==='upi'?'Pending Verification':'Not applicable',source:"customer-website",createdAt:firebase.firestore.FieldValue.serverTimestamp()});
    watchMyOrders();
    alert("Order placed successfully! Food: ₹"+total+", Membership discount: ₹"+membershipDiscount+", Delivery: ₹"+deliveryCharge+", Final: ₹"+finalTotal+". Order ID: "+doc.id+(confirmationCode?". Your Confirmation Code: "+confirmationCode+". Owner ko batayein.":". Owner bina code ke confirm kar sakta hai.")+" Owner Dashboard par order dikhna chahiye.");
    cart={};document.getElementById("customer").value="";document.getElementById("phone").value="";document.getElementById("address").value="";document.getElementById("note").value="";document.getElementById("orderFor").value="";document.getElementById("paymentScreenshot").value="";document.getElementById("paymentMode").value="cash_pickup";document.getElementById("upiUploadWrap").style.display="none";document.getElementById("orderMode").value="pickup";updateOrderMode();render();
@@ -195,74 +196,4 @@ async function sendOrder(){
 }
 render();
 if("serviceWorker" in navigator && location.protocol.startsWith("http")) navigator.serviceWorker.register("sw.js?v=24").catch(()=>{});
-</script>
-<style>
-/* V28 clean mobile page navigation */
-body{background:#fff!important;color:#171717!important}
-header{background:#fff!important;color:#111!important}
-.iffb-three{position:relative;z-index:1000;margin:8px 4%;display:flex;justify-content:flex-end}
-.iffb-three>button{background:#c90000!important;color:#fff!important;font-size:22px;min-width:48px;min-height:46px}
-.iffb-drawer{display:none;position:fixed;inset:0 0 0 auto;width:min(86vw,340px);height:100dvh;overflow:auto;background:#fff;color:#111;z-index:1001;box-shadow:-8px 0 30px #0003;padding:16px}
-.iffb-drawer.open{display:block}.iffb-drawer button{display:block;width:100%;text-align:left;background:#fff!important;color:#171717!important;border:1px solid #eee;margin:6px 0;padding:13px;border-radius:10px}
-.iffb-drawer button.active{background:#c90000!important;color:#fff!important}
-.iffb-page-hidden{display:none!important}
-.iffb-home-shortcuts{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;margin:12px 0}
-.iffb-home-shortcuts button{min-height:58px;background:#c90000!important;color:white!important}
-</style>
-<div class="iffb-three" id="customerThree"><button type="button" aria-label="Open menu" id="customerMenuBtn">⋮</button></div>
-<aside class="iffb-drawer" id="customerDrawer"><h2>ITI FAST FOOD BALA</h2><button data-cpage="home">🏠 Home</button><button data-cpage="menu">🍜 Menu</button><button data-cpage="cart">🛒 Cart</button><button data-cpage="checkout">🛍️ Checkout</button><button data-cpage="orders">📦 My Orders</button><button data-cpage="profile">👤 My Profile</button><button data-cpage="prime">👑 Prime Membership</button><button data-cpage="ranking">🏆 Monthly Ranking</button><button data-cpage="help">☎️ Help & Support</button><button id="customerDrawerClose">✕ Close</button></aside>
-<script>
-(function(){
- const main=document.querySelector('main');if(!main)return;
- const drawer=document.getElementById('customerDrawer'),menuBtn=document.getElementById('customerMenuBtn');
- const ids=['products','cart','customerAccount','membershipBox','rankingBox','tracking'];
- const nodes={};ids.forEach(id=>{const el=document.getElementById(id);if(el)nodes[id]=el.closest('section')||el;});
- const checkout=main.querySelector('.checkout');
- const sections={home:[],menu:[],cart:[],checkout:[],orders:[],profile:[],prime:[],ranking:[],help:[]};
- // Main welcome/hero stays on Home after login; feature blocks remain their original DOM nodes.
- const hero=document.querySelector('.hero'), welcome=document.querySelector('.welcome');
- if(hero)sections.home.push(hero);if(welcome)sections.home.push(welcome);
- if(nodes.products)sections.menu.push(nodes.products);
- if(nodes.cart)sections.cart.push(nodes.cart);
- if(checkout)sections.checkout.push(checkout);
- if(nodes.tracking)sections.orders.push(nodes.tracking);
- if(nodes.customerAccount)sections.profile.push(nodes.customerAccount);
- if(nodes.membershipBox)sections.prime.push(nodes.membershipBox);
- if(nodes.rankingBox)sections.ranking.push(nodes.rankingBox);
- const nav=document.querySelector('.iffb-three');
- if(nav&&nav.parentNode!==main) main.insertBefore(nav,main.firstChild);
- const home=document.createElement('section');home.id='iffbCustomerHome';home.className='iffb-home-shortcuts';
- home.innerHTML='<button data-go="menu">🍜 Order Food</button><button data-go="orders">📦 My Orders</button><button data-go="profile">👤 My Profile</button><button data-go="checkout">🛍️ Checkout</button>';
- main.insertBefore(home,main.firstChild);
- function show(page){
-  Object.keys(sections).forEach(k=>sections[k].forEach(el=>el.classList.toggle('iffb-page-hidden',k!==page)));
-  home.classList.toggle('iffb-page-hidden',page!=='home');
-  if(nav)nav.classList.toggle('iffb-page-hidden',document.body.classList.contains('profile-gate'));
-  drawer.classList.remove('open');
-  drawer.querySelectorAll('[data-cpage]').forEach(b=>b.classList.toggle('active',b.dataset.cpage===page));
-  window.scrollTo({top:0,behavior:'smooth'});
-  if(page==='home')home.classList.remove('iffb-page-hidden');
- }
- menuBtn.onclick=()=>drawer.classList.add('open');
- document.getElementById('customerDrawerClose').onclick=()=>drawer.classList.remove('open');
- drawer.addEventListener('click',e=>{const b=e.target.closest('[data-cpage]');if(b)show(b.dataset.cpage);});
- home.addEventListener('click',e=>{const b=e.target.closest('[data-go]');if(b)show(b.dataset.go);});
- // Keep login/profile gate intact; once the existing app removes the gate, show Home.
- const ob=new MutationObserver(()=>{if(!document.body.classList.contains('profile-gate'))show('home');});
- ob.observe(document.body,{attributes:true,attributeFilter:['class']});
- if(!document.body.classList.contains('profile-gate'))show('home');
- // Hide the registration/login panel only after Firebase confirms a signed-in customer.
- if(typeof auth!=='undefined'&&auth&&typeof auth.onAuthStateChanged==='function'){
-  auth.onAuthStateChanged(user=>{
-   const login=document.getElementById('customerLogin');
-   if(login)login.classList.toggle('iffb-page-hidden',!!user);
-   if(user&&!document.body.classList.contains('profile-gate'))show('home');
-  });
- }
- // Add a support page without inventing a phone number: use the published WhatsApp contact.
- const support=document.createElement('section');support.className='cartbox iffbsupport iffb-page-hidden';support.innerHTML='<h2 class="section-title">☎️ Help & Support</h2><p>ITI FAST FOOD BALA सहायता</p><a href="https://wa.me/916372892830" target="_blank" rel="noopener">WhatsApp पर संपर्क करें</a>';
- main.appendChild(support);sections.help.push(support);
-})();
-</script>
-
-</body></html>
+</script></body></html>
