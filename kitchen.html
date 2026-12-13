@@ -33,14 +33,15 @@ input{display:block;width:100%;padding:14px;margin:7px 0 14px;border-radius:9px;
   <div class="toolbar">
     <button id="soundBtn" class="blue" type="button">🔔 Sound ON करें</button>
     <span id="soundState" class="muted">आवाज़ बंद</span>
-    <a href="./owner.html" style="display:inline-block;padding:12px 16px;border-radius:9px;background:#526170;color:#fff;text-decoration:none;font-weight:800">← Owner Dashboard</a>
+    <button id="logoutBtn" class="dark hidden" type="button">Logout</button>
   </div>
 </header>
 
 <section id="login" class="panel">
-  <h2>Owner Login आवश्यक है</h2>
-  <p>पहले Owner Dashboard में Login करें। Kitchen Display उसी Firebase Login को इस्तेमाल करेगा; यहाँ अलग Login नहीं है।</p>
-  <a href="./owner.html" style="display:inline-block;padding:12px 16px;border-radius:9px;background:#159957;color:#fff;text-decoration:none;font-weight:800">Owner Dashboard खोलें</a>
+  <h2>Kitchen / Owner Login</h2>
+  <label for="email">Email</label><input id="email" type="email" autocomplete="username">
+  <label for="password">Password</label><input id="password" type="password" autocomplete="current-password">
+  <button id="loginBtn" type="button">Login</button>
   <p id="msg"></p>
 </section>
 
@@ -68,9 +69,9 @@ const firebaseConfig = {
 };
 firebase.initializeApp(firebaseConfig);
 const auth=firebase.auth(), db=firebase.firestore();
-const OWNER_UID="cwJAVeREAtYkl6nOt99GVN9EegX2";
-const allowed=new Set([OWNER_UID]);
-auth.setPersistence(firebase.auth.Auth.Persistence.LOCAL).catch(e=>console.warn("Auth persistence:",e.message));
+// Sign in with the same Owner account used by owner.html.
+// Firestore Security Rules must restrict orders access to the new Owner UID.
+const OWNER_EMAIL_LABEL = "Owner / authorized staff";
 const $=id=>document.getElementById(id);
 let unsubscribe=null, knownIds=null, soundEnabled=false, audioCtx=null, busy=false;
 
@@ -150,15 +151,21 @@ document.addEventListener("click",e=>{
  if(b)updateStatus(b.dataset.id,b.dataset.status,b);
 });
 function enter(user){
- if(!user || !allowed.has(user.uid)){
+ if(!user){
   $("app").classList.add("hidden");$("login").classList.remove("hidden");
-  showError(user ? "यह Firebase UID Owner UID से मेल नहीं खाता। Owner Dashboard में सही Owner खाते से Login करें।" : "Owner Dashboard में Login करें; Kitchen उसी Login को इस्तेमाल करेगा।");
+  showError("पहले Owner Firebase account से Login करें।");
   return;
  }
- $("login").classList.add("hidden");$("app").classList.remove("hidden");
- $("who").textContent="Owner Kitchen Session";
+ $("login").classList.add("hidden");$("app").classList.remove("hidden");$("logoutBtn").classList.remove("hidden");
+ $("who").textContent=OWNER_EMAIL_LABEL+" · "+safe(user.email||user.uid);
  listenOrders();
 }
+$("loginBtn").onclick=async()=>{
+ showError("Login हो रहा है…");
+ try{await auth.signInWithEmailAndPassword($("email").value.trim(),$("password").value);}
+ catch(e){showError("Login failed: "+e.message);}
+};
+$("logoutBtn").onclick=()=>auth.signOut().then(()=>location.reload());
 $("soundBtn").onclick=async()=>{
  try{
   audioCtx=audioCtx||new (window.AudioContext||window.webkitAudioContext)();
@@ -168,9 +175,13 @@ $("soundBtn").onclick=async()=>{
  }catch(e){$("soundState").textContent="Sound चालू नहीं हुआ: "+e.message;}
 };
 auth.onAuthStateChanged(user=>{
- if(unsubscribe){unsubscribe();unsubscribe=null;}
- enter(user);
+ if(user)enter(user);
+ else{
+  if(unsubscribe){unsubscribe();unsubscribe=null;}
+  $("app").classList.add("hidden");$("login").classList.remove("hidden");$("logoutBtn").classList.add("hidden");
+ }
 });
 </script>
 </body>
-</html>
+                                                                                                                      </html>
+                                                                                                                      
