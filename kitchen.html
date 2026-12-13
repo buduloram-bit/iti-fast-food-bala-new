@@ -1,24 +1,187 @@
-<!doctype html><html lang="hi"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="theme-color" content="#c90000"><title>ITI FAST FOOD BALA - Kitchen Display</title><style>body{font-family:Arial;background:#fffafa;color:#292323;margin:0;padding:14px}h1{color:#c90000}.muted{color:#716767}.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(280px,1fr));gap:12px}.card{background:#fff;border:1px solid #f0dcd6;border-radius:14px;padding:14px;box-shadow:0 5px 18px #5b2b160d}.item{padding:8px 0;border-bottom:1px solid #f1e5df}.pill{font-weight:bold;color:#c90000}button{padding:11px 14px;margin:4px;border:0;border-radius:8px;background:#16834a;color:white;font-weight:bold}.ready{background:#1675c5}.done{background:#555}input{width:100%;box-sizing:border-box;padding:13px;margin:7px 0 12px;border:1px solid #e5cfc4;border-radius:9px}.hidden{display:none}.top{display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap}</style></head><body><div class="top"><h1>🍳 ITI FAST FOOD BALA — KITCHEN</h1><div><button id="soundBtn" type="button">🔔 Sound ON करें</button><button id="kVoiceStart" type="button">🎤 Voice Assistant चालू करें</button><button id="kVoiceStop" type="button">Voice बंद</button><select id="kVoiceLang" aria-label="Voice language"><option value="hi-IN">हिंदी</option><option value="or-IN">ଓଡ଼ିଆ</option><option value="en-IN">English</option></select><span id="soundState" class="muted">आवाज़ चालू करने के लिए बटन दबाएँ</span> </div></div><p class="muted">Tablet ko landscape mode mein rakhein. Owner Dashboard mein login karke yahan ek click se aayein. Kitchen ka alag login nahi hai.</p><section id="access" class="card hidden"><h2>Owner Login जरूरी है</h2><p>पहले Owner Dashboard में login करें, फिर Kitchen Display खोलें।</p><a href="./owner.html" style="display:inline-block;padding:12px 16px;background:#16834a;color:white;border-radius:8px;text-decoration:none;font-weight:bold">Owner Dashboard खोलें</a></section><section id="app">
-<section class="card" id="businessReport"><h2>📊 Kitchen + Business Report</h2><div class="grid" id="reportCards">रिपोर्ट लोड हो रही है…</div><h3>📅 बिक्री का सारांश</h3><div id="periodReport" class="grid"></div><h3>🧾 सभी ऑर्डर की History</h3><div id="orderHistory" class="grid">लोड हो रही है…</div><p class="muted">नोट: प्राप्त भुगतान केवल Paid/Confirmed स्टेटस या counter Cash/UPI रिकॉर्ड के आधार पर गिना जाता है। Pending UPI को प्राप्त रकम नहीं माना जाता।</p></section>
-<div class="top"><h2>🍳 Live Kitchen Orders</h2><span class="muted">नए ऑर्डर अपने-आप दिखेंगे</span></div><div class="grid" id="orders">Connecting…</div></section><script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js"></script><script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-auth-compat.js"></script><script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore-compat.js"></script><script>const firebaseConfig={apiKey:"AIzaSyAUREn5S14zG5Cdum0i8ETE9AWOWRveNeY",authDomain:"iti-fast-food-bala-new.firebaseapp.com",projectId:"iti-fast-food-bala-new",storageBucket:"iti-fast-food-bala-new.firebasestorage.app",messagingSenderId:"376462439765",appId:"1:376462439765:web:b57eda2acf3b39b34babdc",measurementId:"G-F21LZY6N37"};firebase.initializeApp(firebaseConfig);const auth=firebase.auth(),db=firebase.firestore(),$=id=>document.getElementById(id),esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));let off=null,offSales=null,knownOrderIds=null,audioCtx=null,soundEnabled=false,salesCache=[],kitchenVoice=null,kitchenVoiceOn=false,kitchenAwaitingYes=null,kitchenOwnerName=localStorage.getItem('itiffbOwnerName')||'Keshab',kitchenDocs=[];
-function kitchenSpeak(t){if(!('speechSynthesis'in window))return;const u=new SpeechSynthesisUtterance(t);u.lang=$('kVoiceLang').value;speechSynthesis.cancel();speechSynthesis.speak(u);}function orderSpeech(d,n){const items=(d.items||[]).map(x=>(x.name||x.item||'सामान')+' '+(x.quantity||x.qty||1)).join(', ');return 'नया ऑर्डर नंबर '+n+'. ग्राहक '+(d.customerName||d.customer||'ग्राहक')+'. सामान '+items+'. कुल रकम '+(d.total??d.grandTotal??0)+' रुपये।';}
-function startKitchenVoice(){const SR=window.SpeechRecognition||window.webkitSpeechRecognition;if(!SR){$('soundState').textContent='इस Browser में Voice Recognition उपलब्ध नहीं। Chrome इस्तेमाल करें।';return;}kitchenVoiceOn=true;kitchenVoice=new SR();kitchenVoice.lang=$('kVoiceLang').value;kitchenVoice.continuous=true;kitchenVoice.interimResults=false;kitchenVoice.onresult=e=>{const raw=e.results[e.results.length-1][0].transcript.trim(),t=raw.toLowerCase();$('soundState').textContent='Voice सुना: '+raw;if(/hello budul|हेलो बुदुल|हैलो बुदुल|ହେଲୋ ବୁଦୁଲ/.test(t)){kitchenSpeak('जी मालिक, बताइए।');return;}if(kitchenAwaitingYes){if(/हाँ|हां|yes|confirm|करो|कर दीजिए|ହଁ/.test(t)){const id=kitchenAwaitingYes;kitchenAwaitingYes=null;const d=kitchenDocs.find(x=>x.id===id);if(!d)return;kitchenConfirm(id,d).then(()=>kitchenSpeak('ऑर्डर स्वीकार कर लिया गया।')).catch(e=>kitchenSpeak('ऑर्डर Confirm नहीं हुआ।'));}else if(/नहीं|नही|no|रद्द|ନା/.test(t)){kitchenAwaitingYes=null;kitchenSpeak('ठीक है, ऑर्डर में बदलाव नहीं किया।');}return;}const m=raw.match(/(?:order|ऑर्डर|नंबर|number|ଅର୍ଡର)\s*(?:number|नंबर|ନମ୍ବର)?\s*(\d+)/i)||raw.match(/(\d+)\s*(?:number|नंबर)/i);if(m&&/confirm|स्वीकार|कन्फर्म|करो|ହଁ|ନିଶ୍ଚିତ/.test(t)){const n=Number(m[1]),active=kitchenDocs.filter(x=>!['completed','complete','delivered','rejected','cancelled','canceled'].includes(String(x.status||'new').toLowerCase()));const d=active[n-1];if(!d){kitchenSpeak('यह ऑर्डर नंबर नहीं मिला।');return;}const items=(d.items||[]).map(x=>(x.name||x.item||'सामान')+' '+(x.quantity||x.qty||1)).join(', ');kitchenSpeak('मालिक, '+(d.customerName||d.customer||'ग्राहक')+' ने '+items+' ऑर्डर किया है। कुल '+(d.total??d.grandTotal??0)+' रुपये। क्या Confirm करूँ?');kitchenAwaitingYes=d.id;return;}if(/new order|नए ऑर्डर|नया ऑर्डर|ନୂଆ ଅର୍ଡର/.test(t)){const pending=kitchenDocs.filter(x=>['pending','new'].includes(String(x.status||'pending').toLowerCase()));kitchenSpeak('मालिक, '+pending.length+' नए ऑर्डर हैं। '+pending.slice(0,4).map((d,i)=>orderSpeech(d,i+1)).join(' '));}};kitchenVoice.onerror=e=>$('soundState').textContent='Voice error: '+e.error;kitchenVoice.onend=()=>{if(kitchenVoiceOn){try{kitchenVoice.start()}catch(e){}}};try{kitchenVoice.start();$('soundState').textContent='Voice चालू। “Hello Budul” बोलें।'}catch(e){$('soundState').textContent='Mic चालू नहीं हुआ: '+e.message;}}function stopKitchenVoice(){kitchenVoiceOn=false;kitchenAwaitingYes=null;if(kitchenVoice)kitchenVoice.stop();$('soundState').textContent='Voice बंद है।';}
-async function kitchenConfirm(id,d){if(d.confirmationCode){const c=prompt('ग्राहक का पुराना Confirmation Code डालें:');if(c!==String(d.confirmationCode))throw new Error('गलत Confirmation Code');}if(d.paymentMode==='upi'&&String(d.paymentStatus||'').toLowerCase()!=='confirmed'){throw new Error('UPI Payment पहले Owner Dashboard में जाँचकर Confirm करें।');}const pickupCode=d.pickupCode||String(Math.floor(100000+Math.random()*900000));await db.collection('orders').doc(id).update({status:'Accepted',pickupCode,ownerName:kitchenOwnerName,confirmedAt:firebase.firestore.FieldValue.serverTimestamp(),updatedAt:firebase.firestore.FieldValue.serverTimestamp()});}
-function beepNewOrder(){if(!soundEnabled)return;try{audioCtx=audioCtx||new (window.AudioContext||window.webkitAudioContext)();if(audioCtx.state==='suspended')audioCtx.resume();[0,0.28,0.56].forEach(delay=>{const osc=audioCtx.createOscillator(),gain=audioCtx.createGain();osc.type='sine';osc.frequency.value=880;gain.gain.setValueAtTime(0.0001,audioCtx.currentTime+delay);gain.gain.exponentialRampToValueAtTime(0.22,audioCtx.currentTime+delay+0.02);gain.gain.exponentialRampToValueAtTime(0.0001,audioCtx.currentTime+delay+0.18);osc.connect(gain);gain.connect(audioCtx.destination);osc.start(audioCtx.currentTime+delay);osc.stop(audioCtx.currentTime+delay+0.2);});}catch(e){$('soundState').textContent='आवाज़ उपलब्ध नहीं: '+e.message;}}
-function dateKey(v){if(!v)return '';let d=v.toDate?v.toDate():(v.seconds?new Date(v.seconds*1000):new Date(v));if(isNaN(d))return '';return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0');}
-function money(n){return '₹'+(Number(n)||0).toFixed(2)}
-function renderReport(docs){const now=new Date(),today=dateKey(now),yd=new Date(now);yd.setDate(yd.getDate()-1);const yesterday=dateKey(yd),month=today.slice(0,7),valid=d=>!['rejected','cancelled','canceled'].includes(String(d.status||'').toLowerCase()),amount=d=>Number(d.total??d.grandTotal??0)||0;
-const todayOrders=docs.filter(d=>dateKey(d.createdAt)===today),todaySales=salesCache.filter(d=>dateKey(d.createdAt)===today),todayTotal=todayOrders.filter(valid).reduce((a,d)=>a+amount(d),0)+todaySales.reduce((a,d)=>a+amount(d),0);
-const paid=d=>{const st=String(d.paymentStatus||'').toLowerCase(),mode=String(d.paymentMode||d.payment||'').toLowerCase();if(['confirmed','paid','success','completed'].includes(st))return amount(d);if(d.source==='counter'&&!mode.includes('udhar'))return amount(d);return Math.min(amount(d),Math.max(0,Number(d.paidAmount||d.amountPaid||0)));};
-const paidTotal=todayOrders.filter(valid).reduce((a,d)=>a+paid(d),0)+todaySales.reduce((a,d)=>a+paid({...d,source:'counter'}),0),cash=[...todayOrders.filter(valid),...todaySales].filter(d=>String(d.paymentMode||d.payment||'').toLowerCase().includes('cash')).reduce((a,d)=>a+paid(d),0),online=[...todayOrders.filter(valid),...todaySales].filter(d=>['upi','online','paytm','phonepe','gpay'].some(k=>String(d.paymentMode||d.payment||'').toLowerCase().includes(k))).reduce((a,d)=>a+paid(d),0);
-const count=(...st)=>todayOrders.filter(d=>st.includes(String(d.status||'new').toLowerCase())).length;
-$('reportCards').innerHTML=[['आज के कुल ऑर्डर',todayOrders.length],['स्वीकार हुए',count('accepted','confirmed')],['तैयार हुए',count('ready')],['Delivered / Completed',count('delivered','completed','complete')],['Cancel हुए',count('cancelled','canceled','rejected')],['आज की कुल बिक्री',money(todayTotal)],['प्राप्त पेमेंट',money(paidTotal)],['बाकी पेमेंट',money(Math.max(0,todayTotal-paidTotal))],['Cash प्राप्त',money(cash)],['Online प्राप्त',money(online)]].map(x=>`<article class="card"><div class="muted">${x[0]}</div><h2>${x[1]}</h2></article>`).join('');
-const all=[...docs.map(d=>({...d,_kind:'order'})),...salesCache.map(d=>({...d,_kind:'counter'}))],sum=a=>a.filter(valid).reduce((n,d)=>n+amount(d),0),yRows=all.filter(d=>dateKey(d.createdAt)===yesterday),mRows=all.filter(d=>dateKey(d.createdAt).startsWith(month)),history=docs.slice().sort((a,b)=>(b.createdAt?.toMillis?.()||0)-(a.createdAt?.toMillis?.()||0));
-$('periodReport').innerHTML=[['कल की बिक्री',money(sum(yRows))],['इस महीने की बिक्री',money(sum(mRows))],['अब तक की बिक्री',money(sum(all))],['अब तक के कुल ऑर्डर',docs.filter(valid).length]].map(x=>`<article class="card"><div class="muted">${x[0]}</div><h2>${x[1]}</h2></article>`).join('');
-$('orderHistory').innerHTML=history.map(d=>`<article class="card"><b>${esc(d.customerName||d.customer||d.name||'Customer')}</b><br><span class="pill">${esc(d.status||'New')}</span><p>${esc(dateKey(d.createdAt))} • ${money(amount(d))}</p><small>${esc((d.items||[]).map(x=>(x.name||x.item||'Item')+' × '+(x.quantity||x.qty||1)).join(', ')||d.orderText||'Order details')}</small></article>`).join('')||'अभी कोई ऑर्डर History नहीं है।';}
-function start(){ $('access').classList.add('hidden');$('app').classList.remove('hidden');if(off)off();if(offSales)offSales();offSales=db.collection('sales').orderBy('createdAt','desc').limit(1000).onSnapshot(s=>{salesCache=[];s.forEach(d=>salesCache.push(d.data()));if(window.kitchenDocs)renderReport(window.kitchenDocs);},e=>console.warn('Sales report unavailable:',e.message));off=db.collection('orders').onSnapshot(s=>{const docs=[];s.forEach(d=>docs.push({id:d.id,...d.data()}));window.kitchenDocs=docs;kitchenDocs=docs;const currentIds=new Set(docs.filter(d=>!['completed','complete','delivered','rejected','cancelled','canceled'].includes(String(d.status||'new').toLowerCase())).map(d=>d.id));if(knownOrderIds!==null){const added=[...currentIds].filter(id=>!knownOrderIds.has(id));if(added.length){beepNewOrder();added.forEach(id=>{const d=docs.find(x=>x.id===id);if(d&&kitchenVoiceOn)kitchenSpeak(orderSpeech(d,docs.indexOf(d)+1));});}}knownOrderIds=currentIds;docs.sort((a,b)=>(b.createdAt?.toMillis?.()||0)-(a.createdAt?.toMillis?.()||0));renderReport(docs);const active=docs.filter(d=>!['completed','complete','delivered','rejected','cancelled','canceled'].includes(String(d.status||'new').toLowerCase()));$('orders').innerHTML=active.map((d,i)=>{const items=(d.items||[]).map(x=>`<div class="item"><b>${esc(x.name||x.item||'Item')} × ${esc(x.quantity||x.qty||1)}</b>${x.note?'<br>'+esc(x.note):''}</div>`).join('');return `<article class="card"><h2>Order #${i+1} <span class="pill">${esc(d.status||'New')}</span></h2><p><b>${esc(d.customerName||d.customer||'Customer')}</b> • ${esc(d.orderType||'Pickup')}</p>${items}<p><b>Total: ₹${esc(d.total??d.grandTotal??'—')}</b></p><button onclick="setStatus('${d.id}','Preparing')">Preparing</button><button class="ready" onclick="setStatus('${d.id}','Ready')">Ready</button><button class="done" onclick="setStatus('${d.id}','Completed')">Completed</button></article>`}).join('')||'<p>No active kitchen orders.</p>';},e=>$('orders').textContent='Orders load error: '+e.message);}
-window.setStatus=(id,status)=>{const d=kitchenDocs.find(x=>x.id===id)||{};if(['Completed','Complete','Delivered'].includes(status)){if(!d.pickupCode){alert('Pickup Code अभी जारी नहीं हुआ। पहले Owner से Order Confirm कराएँ।');return;}const entered=prompt('ग्राहक से 6 अंकों का Pickup / Delivery Code लें:');if(entered!==String(d.pickupCode)){alert('Pickup Code गलत है। सामान Delivered नहीं किया गया।');return;}status='Delivered';}db.collection('orders').doc(id).update({status,ownerName:kitchenOwnerName,updatedAt:firebase.firestore.FieldValue.serverTimestamp()}).catch(e=>alert('Status update failed: '+e.message));};
-$('soundBtn').onclick=async()=>{try{audioCtx=audioCtx||new (window.AudioContext||window.webkitAudioContext)();await audioCtx.resume();soundEnabled=true;$('soundBtn').textContent='🔔 Sound चालू है';$('soundState').textContent='नए ऑर्डर पर तीन बार घंटी बजेगी';beepNewOrder();}catch(e){$('soundState').textContent='आवाज़ चालू नहीं हुई: '+e.message;}};
-$('kVoiceStart').onclick=startKitchenVoice;$('kVoiceStop').onclick=stopKitchenVoice;$('kVoiceLang').onchange=()=>{if(kitchenVoiceOn){stopKitchenVoice();startKitchenVoice();}};
-auth.onAuthStateChanged(user=>{if(user){start();}else{if(off){off();off=null;}if(offSales){offSales();offSales=null;}$('app').classList.add('hidden');$('access').classList.remove('hidden');$('orders').textContent='Owner login की प्रतीक्षा है…';}});
-</script></body></html>
+<!doctype html>
+<html lang="hi">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="theme-color" content="#101820">
+<title>ITI FAST FOOD BALA — Kitchen Display</title>
+<style>
+:root{color-scheme:dark;--bg:#101820;--panel:#1c2935;--line:#34495a;--gold:#ffc43d;--red:#d52a22;--green:#159957;--blue:#1675c5}
+*{box-sizing:border-box}body{margin:0;padding:16px;background:var(--bg);color:#fff;font-family:Arial,sans-serif}
+header{display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap;margin-bottom:16px}
+h1{font-size:clamp(23px,4vw,36px);color:var(--gold);margin:4px 0}
+h2{font-size:22px;margin:0 0 12px}.muted{color:#b9c6d0}.toolbar{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+button{border:0;border-radius:9px;padding:12px 16px;font-weight:800;color:white;background:var(--green);cursor:pointer;font-size:15px}
+button:disabled{opacity:.45;cursor:not-allowed}.blue{background:var(--blue)}.dark{background:#526170}.red{background:var(--red)}
+input{display:block;width:100%;padding:14px;margin:7px 0 14px;border-radius:9px;border:1px solid var(--line);background:#0b1218;color:#fff;font-size:16px}
+.panel,.order{background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:16px}
+#login{max-width:440px;margin:35px auto}label{font-weight:bold}.hidden{display:none!important}
+.status-grid{display:grid;grid-template-columns:repeat(3,minmax(280px,1fr));gap:14px;align-items:start}
+.lane{background:#15212b;border:1px solid var(--line);border-radius:14px;padding:12px;min-height:180px}
+.lane h2{color:var(--gold);display:flex;justify-content:space-between}
+.orders{display:grid;gap:12px}.order h3{margin:0 0 8px;font-size:20px}.meta{color:#c4d0d9;font-size:14px;line-height:1.55}
+.item{padding:7px 0;border-bottom:1px solid #34495a;font-size:17px}.total{font-size:20px;color:var(--gold);font-weight:900;margin:12px 0}
+.actions{display:flex;gap:7px;flex-wrap:wrap;margin-top:12px}.empty{color:#9eabb5;text-align:center;padding:20px}
+#msg{white-space:pre-wrap;color:#ffd27a}.pill{display:inline-block;padding:5px 9px;border-radius:20px;background:#394b5b;font-size:12px;font-weight:bold}
+@media(max-width:900px){.status-grid{grid-template-columns:1fr 1fr}}
+@media(max-width:620px){body{padding:10px}.status-grid{grid-template-columns:1fr}.lane{min-height:120px}button{padding:12px}}
+</style>
+</head>
+<body>
+<header>
+  <div><h1>🍳 ITI FAST FOOD BALA</h1><div class="muted">Kitchen Live Order Display · Tablet landscape recommended</div></div>
+  <div class="toolbar">
+    <button id="soundBtn" class="blue" type="button">🔔 Sound ON करें</button>
+    <span id="soundState" class="muted">आवाज़ बंद</span>
+    <button id="logoutBtn" class="dark hidden" type="button">Logout</button>
+  </div>
+</header>
+
+<section id="login" class="panel">
+  <h2>Kitchen / Owner Login</h2>
+  <label for="email">Email</label><input id="email" type="email" autocomplete="username">
+  <label for="password">Password</label><input id="password" type="password" autocomplete="current-password">
+  <button id="loginBtn" type="button">Login</button>
+  <p id="msg"></p>
+</section>
+
+<main id="app" class="hidden">
+  <div class="toolbar" style="margin:0 0 14px"><span id="who" class="pill"></span><span id="connection" class="muted">Orders connect हो रहे हैं…</span></div>
+  <div class="status-grid">
+    <section class="lane"><h2>🆕 Pending <span id="pendingCount">0</span></h2><div id="pending" class="orders"></div></section>
+    <section class="lane"><h2>👨‍🍳 Preparing <span id="preparingCount">0</span></h2><div id="preparing" class="orders"></div></section>
+    <section class="lane"><h2>✅ Ready <span id="readyCount">0</span></h2><div id="ready" class="orders"></div></section>
+  </div>
+</main>
+
+<script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-auth-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore-compat.js"></script>
+<script>
+const firebaseConfig = {
+  apiKey: "AIzaSyAUREn5S14zG5Cdum0i8ETE9AWOWRveNeY",
+  authDomain: "iti-fast-food-bala-new.firebaseapp.com",
+  projectId: "iti-fast-food-bala-new",
+  storageBucket: "iti-fast-food-bala-new.firebasestorage.app",
+  messagingSenderId: "376462439765",
+  appId: "1:376462439765:web:b57eda2acf3b39b34babdc",
+  measurementId: "G-F21LZY6N37"
+};
+firebase.initializeApp(firebaseConfig);
+const auth=firebase.auth(), db=firebase.firestore();
+// Sign in with the same Owner account used by owner.html.
+// Firestore Security Rules must restrict orders access to the new Owner UID.
+const OWNER_EMAIL_LABEL = "Owner / authorized staff";
+const $=id=>document.getElementById(id);
+let unsubscribe=null, knownIds=null, soundEnabled=false, audioCtx=null, busy=false;
+
+function showError(message){$("msg").textContent=message;}
+function safe(value){return String(value??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));}
+function beep(){
+ if(!soundEnabled)return;
+ try{
+  audioCtx=audioCtx||new (window.AudioContext||window.webkitAudioContext)();
+  if(audioCtx.state==="suspended")audioCtx.resume();
+  [0,0.28,0.56].forEach(delay=>{
+   const osc=audioCtx.createOscillator(),gain=audioCtx.createGain();
+   osc.type="sine";osc.frequency.value=880;
+   gain.gain.setValueAtTime(.0001,audioCtx.currentTime+delay);
+   gain.gain.exponentialRampToValueAtTime(.2,audioCtx.currentTime+delay+.02);
+   gain.gain.exponentialRampToValueAtTime(.0001,audioCtx.currentTime+delay+.19);
+   osc.connect(gain);gain.connect(audioCtx.destination);
+   osc.start(audioCtx.currentTime+delay);osc.stop(audioCtx.currentTime+delay+.2);
+  });
+ }catch(e){$("soundState").textContent="Sound error: "+e.message;}
+}
+function normalizedStatus(s){
+ const v=String(s||"pending").toLowerCase();
+ if(["ready"].includes(v))return "ready";
+ if(["preparing","processing","in_progress"].includes(v))return "preparing";
+ if(["completed","complete","rejected","cancelled","canceled"].includes(v))return "completed";
+ return "pending";
+}
+function orderCard(d){
+ const items=Array.isArray(d.items)?d.items:[];
+ const rows=items.map(x=>`<div class="item"><b>${safe(x.name||x.item||"Item")} × ${safe(x.quantity||x.qty||1)}</b>${x.note?`<div class="meta">Note: ${safe(x.note)}</div>`:""}</div>`).join("");
+ const when=d.orderTime?.toDate?d.orderTime.toDate().toLocaleString("en-IN"):d.createdAt?.toDate?d.createdAt.toDate().toLocaleString("en-IN"):"";
+ const status=normalizedStatus(d.status);
+ let buttons="";
+ if(status==="pending")buttons=`<button data-id="${safe(d.id)}" data-status="preparing">Start Preparing</button>`;
+ if(status==="preparing")buttons=`<button class="blue" data-id="${safe(d.id)}" data-status="ready">Mark Ready</button>`;
+ if(status==="ready")buttons=`<button class="dark" data-id="${safe(d.id)}" data-status="completed">Completed</button>`;
+ return `<article class="order"><h3>Order · ${safe(d.confirmationCode||d.id.slice(-6))}</h3>
+ <div class="meta"><b>${safe(d.customerName||d.customer||"Customer")}</b><br>Phone: ${safe(d.customerNumber||d.phone||"—")}<br>${safe(d.orderType||"pickup")} · ${safe(d.customerAddress||d.address||"Shop Pickup")}<br>${safe(when)}</div>
+ ${rows}<div class="total">Total: ₹${safe(d.total??d.grandTotal??"—")}</div>
+ <div class="actions">${buttons}</div></article>`;
+}
+function render(docs){
+ const lanes={pending:[],preparing:[],ready:[]};
+ docs.forEach(d=>{const s=normalizedStatus(d.status);if(lanes[s])lanes[s].push(d);});
+ for(const key of Object.keys(lanes)){
+  $(key).innerHTML=lanes[key].map(orderCard).join("")||'<div class="empty">No orders</div>';
+  $(key+"Count").textContent=lanes[key].length;
+ }
+}
+function listenOrders(){
+ if(unsubscribe)unsubscribe();
+ $("connection").textContent="Live Orders connected";
+ unsubscribe=db.collection("orders").onSnapshot(snapshot=>{
+  const docs=[];snapshot.forEach(doc=>docs.push({id:doc.id,...doc.data()}));
+  const activeIds=new Set(docs.filter(d=>normalizedStatus(d.status)!=="completed").map(d=>d.id));
+  if(knownIds!==null && [...activeIds].some(id=>!knownIds.has(id)))beep();
+  knownIds=activeIds;
+  docs.sort((a,b)=>(b.createdAt?.toMillis?.()||b.orderTime?.toMillis?.()||0)-(a.createdAt?.toMillis?.()||a.orderTime?.toMillis?.()||0));
+  render(docs);
+ },error=>{$("connection").textContent="Orders load error: "+error.message;});
+}
+async function updateStatus(id,status,button){
+ if(busy)return;
+ busy=true;if(button)button.disabled=true;
+ try{
+  await db.collection("orders").doc(id).update({
+   status:status,
+   updatedAt:firebase.firestore.FieldValue.serverTimestamp(),
+   statusUpdatedBy:auth.currentUser.uid
+  });
+ }catch(e){alert("Status update नहीं हुआ: "+e.message);if(button)button.disabled=false;}
+ finally{busy=false;}
+}
+document.addEventListener("click",e=>{
+ const b=e.target.closest("button[data-id][data-status]");
+ if(b)updateStatus(b.dataset.id,b.dataset.status,b);
+});
+function enter(user){
+ if(!user){
+  $("app").classList.add("hidden");$("login").classList.remove("hidden");
+  showError("पहले Owner Firebase account से Login करें।");
+  return;
+ }
+ $("login").classList.add("hidden");$("app").classList.remove("hidden");$("logoutBtn").classList.remove("hidden");
+ $("who").textContent=OWNER_EMAIL_LABEL+" · "+safe(user.email||user.uid);
+ listenOrders();
+}
+$("loginBtn").onclick=async()=>{
+ showError("Login हो रहा है…");
+ try{await auth.signInWithEmailAndPassword($("email").value.trim(),$("password").value);}
+ catch(e){showError("Login failed: "+e.message);}
+};
+$("logoutBtn").onclick=()=>auth.signOut().then(()=>location.reload());
+$("soundBtn").onclick=async()=>{
+ try{
+  audioCtx=audioCtx||new (window.AudioContext||window.webkitAudioContext)();
+  await audioCtx.resume();soundEnabled=true;
+  $("soundBtn").textContent="🔔 Sound चालू है";$("soundState").textContent="नए ऑर्डर पर 3 बार घंटी";
+  beep();
+ }catch(e){$("soundState").textContent="Sound चालू नहीं हुआ: "+e.message;}
+};
+auth.onAuthStateChanged(user=>{
+ if(user)enter(user);
+ else{
+  if(unsubscribe){unsubscribe();unsubscribe=null;}
+  $("app").classList.add("hidden");$("login").classList.remove("hidden");$("logoutBtn").classList.add("hidden");
+ }
+});
+</script>
+</body>
+                                                                                                                      </html>
+                                                                                                                      
